@@ -9,6 +9,8 @@
 <title>MedSchedule · 医学生智能课表</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231e6fff'/%3E%3Cpath d='M7 3v3M17 3v3M4 9h16' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M12 12v6M9 15h6' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
+/* hidden 属性一律生效:防止被组件自己的 display:flex/block 覆盖(雨天横幅就栽在这) */
+[hidden]{display:none !important}
 :root{
   --primary:#1e6fff; --primary-soft:#e8f0ff;
   --bg:#f4f6fb; --card:#fff; --text:#16202c; --muted:#6b7a8d; --line:#e4e9f2;
@@ -1223,7 +1225,7 @@ const CFG = {
   dayStart: 7*60+30, dayEnd: 22*60+30,
   meals: [[11*60+40, 13*60], [17*60+30, 18*60+30]],
   dayCap: 120,                 // 每天复习上限(分钟)
-  examWeeks: [18, 19],         // 考试周(2026-2027-1 学期共19周,第18-19周复习考试,校历12/28-1/10)
+  examWeeks: [18, 19],         // 考试周(2026-2027-1 学期共19周,第18-19周考试,按教务公示:01/04-01/17)
   buffer: 5,                   // 转场缓冲(分钟)
   defaultCity: '郑州'
 };
@@ -1732,11 +1734,14 @@ function examSave(){
   saveExamPlan();
   examEditOn = false; tempExamList = [];
   renderExamTip(examEditWk);
+  renderWeek(CUR_WK);
 }
 function renderExamTip(wk){
   const tip = document.getElementById('examTip');
-  if(!cfgExamWeeks.length){ tip.hidden = true; return; }
-  const inExam = cfgExamWeeks.includes(wk);
+  const hasOwn = !!(examPlan[wk] && examPlan[wk].length);
+  if(!cfgExamWeeks.length && !hasOwn){ tip.hidden = true; return; }
+  const inCfg = cfgExamWeeks.includes(wk);
+  const inExam = inCfg || hasOwn;
   const dLeft = examLeft();
   if(!inExam && (dLeft < 0 || dLeft > 21)){ tip.hidden = true; return; }
   let body = '';
@@ -1767,7 +1772,7 @@ function renderExamTip(wk){
           '</div>';
       }).join('');
       body =
-        '<div class="ex-head2">📝 本周是考试周(第 ' + wk + ' 周)' +
+        '<div class="ex-head2">📝 ' + (inCfg ? '本周是考试周(第 ' + wk + ' 周)' : '第 ' + wk + ' 周有考试(自定义安排)') +
         '<span class="ex-btn" onclick="examStartEdit(' + wk + ')">✏️ 调整考试时间</span></div>' +
         '<div class="ex-sub">' + (examPlan[wk] ? '以下为你的自定义考试安排,已同步显示在课表格子里,提前到场、带好证件' : '按课表时段提醒:以下时段预计有考试,提前到场、带好证件,具体以教务通知为准') + '</div>' +
         (dayHtml || '<div class="ex-sub" style="margin-top:6px">暂无考试安排,点右上角"调整考试时间"添加</div>');
@@ -1789,7 +1794,8 @@ function examSplitName(nm){
   return [nm || '', ''];
 }
 function examOpen(wk){
-  if(!cfgExamWeeks.includes(wk)){
+  const own = !!(examPlan[wk] && examPlan[wk].length);
+  if(!cfgExamWeeks.includes(wk) && !own){
     toast('第 ' + wk + ' 周不在考试周设置内,可到设置里调整考试周');
     return;
   }
@@ -4660,7 +4666,7 @@ document.getElementById('btnParseExam').onclick = ()=>{
     if(!r.added) examPlan = backup;
     else { try { localStorage.removeItem('ms.examSeed'); } catch(e){ /* 忽略 */ } }
   }
-  if(r.added){ saveExamPlan(); toast('已导入 ' + r.added + ' 条考试安排(第 ' + [...r.weeks].sort((a,b)=>a-b).join('、') + ' 周)'); }
+  if(r.added){ saveExamPlan(); refresh(); toast('已导入 ' + r.added + ' 条考试安排(第 ' + [...r.weeks].sort((a,b)=>a-b).join('、') + ' 周)'); }
   else toast('没有解析到考试安排:请按「第X周 周几 开始-结束 科目」格式填写');
   if(r.skipped) toast('跳过 ' + r.skipped + ' 行(格式不符或重复)');
   document.getElementById('impExam').value = '';
